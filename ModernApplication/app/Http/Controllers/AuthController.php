@@ -10,46 +10,38 @@ use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
 {
-    public function register(Request $request)
-    {
-        $data = $request->validate([
-            'name'     => ['required','string','max:255'],
-            'email'    => ['required','email','max:255','unique:users,email'],
-            'password' => ['required', Password::min(6), 'confirmed'],
-        ]);
-
-        $user = User::create([
-            'name'     => $data['name'],
-            'email'    => $data['email'],
-            'password' => Hash::make($data['password']),
-        ]);
-
-        $token = $user->createToken('spa')->plainTextToken;
-
-        return response()->json(['user' => $user, 'token' => $token], 201);
-    }
-
     public function login(Request $request)
     {
-        $credentials = $request->validate([
+        $data = $request->validate([
             'email'    => ['required','email'],
-            'password' => ['required'],
+            'password' => ['required','string'],
+            'role'     => ['nullable','in:admin,student'], // desired role from page
         ]);
 
-        if (! Auth::attempt($credentials)) {
-            return response()->json(['message' => 'Invalid credentials'], 401);
+        $user = User::where('email', $data['email'])->first();
+
+        if (!$user || !Hash::check($data['password'], $user->password)) {
+            return response()->json(['message' => 'Invalid credentials'], 422);
         }
 
-        /** @var \App\Models\User $user */
-        $user  = $request->user();
-        $token = $user->createToken('spa')->plainTextToken;
+        // If caller specifies a role, enforce it
+        if (!empty($data['role']) && $user->role !== $data['role']) {
+            return response()->json([
+                'message' => "This account is not a {$data['role']} account."
+            ], 403);
+        }
 
-        return response()->json(['user' => $user, 'token' => $token]);
-    }
+        $token = $user->createToken('api')->plainTextToken;
 
-    public function logout(Request $request)
-    {
-        $request->user()->currentAccessToken()?->delete();
-        return response()->json(['message' => 'Logged out']);
+        return response()->json([
+            'token' => $token,
+            'user'  => [
+                'id'    => $user->id,
+                'name'  => $user->name,
+                'email' => $user->email,
+                'role'  => $user->role,
+                'student_id' => $user->student_id,
+            ],
+        ]);
     }
 }

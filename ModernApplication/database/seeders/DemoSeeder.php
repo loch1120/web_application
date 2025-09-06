@@ -64,6 +64,8 @@ class DemoSeeder extends Seeder
             );
         }
 
+
+        
         // Note: Admin user is seeded by AdminUserSeeder separately.
     }
 

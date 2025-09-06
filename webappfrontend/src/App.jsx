@@ -1,19 +1,31 @@
-import { useState } from 'react';
 import { Routes, Route, NavLink, Navigate, Outlet } from 'react-router-dom';
-import {
-  AppBar, Toolbar, Button, Container, Box, Stack, Typography,
-  Card, CardContent, TextField, Alert
-} from '@mui/material';
-import LoginIcon from '@mui/icons-material/Login';
+import { AppBar, Toolbar, Button, Container, Box } from '@mui/material';
 
 import Course from './course.jsx';
 import Students from './pages/Students.jsx';
 import Enroll from './pages/Enroll.jsx';
 import Transcript from './pages/Transcript.jsx';
-import { login } from './api/auth';
+import MyCourses from './pages/MyCourses.jsx';
+import LoginAdmin from './pages/LoginAdmin.jsx';
+import LoginStudent from './pages/LoginStudent.jsx';
+import ChooseRole from './pages/ChooseRole.jsx';
 
-function AuthWall({ children }) {
-  return localStorage.getItem('token') ? children : <Navigate to="/login" replace />;
+// ---------- helpers ----------
+function getUser() {
+  try { return JSON.parse(localStorage.getItem('user') || 'null'); }
+  catch { return null; }
+}
+
+// Guard: if no token, send to the role picker
+function AuthWall() {
+  return localStorage.getItem('token') ? <Outlet /> : <Navigate to="/sign-in" replace />;
+}
+
+// Redirect "/" to an appropriate landing per role
+function HomeRedirect() {
+  const user = getUser();
+  const to = user?.role === 'student' ? '/transcript' : '/courses';
+  return <Navigate to={to} replace />;
 }
 
 function NavButton({ to, children }) {
@@ -21,30 +33,47 @@ function NavButton({ to, children }) {
     <Button
       component={NavLink}
       to={to}
-      sx={{
-        color: 'text.primary',
-        '&.active': { color: 'primary.main', backgroundColor: 'action.hover' }
-      }}
+      sx={{ color: 'text.primary', '&.active': { color: 'primary.main', backgroundColor: 'action.hover' } }}
     >
       {children}
     </Button>
   );
 }
 
-function Layout(){
-  const logout = () => { localStorage.removeItem('token'); location.href='/login'; };
+function Layout() {
+  const user = getUser();
+  const logout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.assign('/sign-in');
+  };
+
   return (
     <>
       <AppBar position="sticky" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Toolbar sx={{ gap: 1 }}>
-          <NavButton to="/courses">Courses</NavButton>
-          <NavButton to="/students">Students</NavButton>
-          <NavButton to="/enroll">Enroll</NavButton>
-          <NavButton to="/transcript">Transcript</NavButton>
+          {/* Admin menu */}
+          {user?.role === 'admin' && (
+            <>
+              <NavButton to="/courses">Courses</NavButton>
+              <NavButton to="/students">Students</NavButton>
+              <NavButton to="/enroll">Enroll</NavButton>
+              <NavButton to="/transcript">Transcript</NavButton>
+            </>
+          )}
+          {/* Student menu */}
+          {user?.role === 'student' && (
+            <>
+              <NavButton to="/courses">Courses</NavButton>
+              <NavButton to="/transcript">My Transcript</NavButton>
+              <NavButton to="/my-courses">My Courses</NavButton>
+            </>
+          )}
           <Box sx={{ flex: 1 }} />
           <Button variant="outlined" onClick={logout}>Logout</Button>
         </Toolbar>
       </AppBar>
+
       <Container maxWidth="lg" sx={{ py: 3 }}>
         <Outlet />
       </Container>
@@ -52,53 +81,30 @@ function Layout(){
   );
 }
 
-function LoginPage(){
-  const [email,setEmail] = useState('admin@example.com');
-  const [password,setPassword] = useState('password');
-  const [err,setErr] = useState('');
-
-  const submit = async (e) => {
-    e.preventDefault(); setErr('');
-    try { await login(email, password); location.href = '/'; }
-    catch (ex) { setErr(ex?.response?.data?.message || 'Login failed'); }
-  };
-
-  return (
-    <Container maxWidth="sm" sx={{ py: 8 }}>
-      <Card variant="outlined">
-        <CardContent>
-          <Stack spacing={2}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <LoginIcon color="primary" />
-              <Typography variant="h5">Sign in</Typography>
-            </Stack>
-            <Box component="form" onSubmit={submit}>
-              <Stack spacing={2}>
-                <TextField label="Email" value={email} onChange={e=>setEmail(e.target.value)} fullWidth />
-                <TextField label="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} fullWidth />
-                <Button type="submit" variant="contained">Sign in</Button>
-              </Stack>
-            </Box>
-            {err && <Alert severity="error">{err}</Alert>}
-          </Stack>
-        </CardContent>
-      </Card>
-    </Container>
-  );
-}
-
-export default function App(){
+export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/" element={<AuthWall><Layout /></AuthWall>}>
-        <Route index element={<Navigate to="courses" />} />
-        <Route path="courses" element={<Course />} />
-        <Route path="students" element={<Students />} />
-        <Route path="enroll" element={<Enroll />} />
-        <Route path="transcript" element={<Transcript />} />
+      {/* Role selection (public) */}
+      <Route path="/sign-in" element={<ChooseRole />} />
+
+      {/* Two distinct login pages (public) */}
+      <Route path="/login-admin" element={<LoginAdmin />} />
+      <Route path="/login-student" element={<LoginStudent />} />
+
+      {/* Protected app */}
+      <Route element={<AuthWall />}>
+        <Route path="/" element={<Layout />}>
+          <Route index element={<HomeRedirect />} />
+          <Route path="courses" element={<Course />} />
+          <Route path="students" element={<Students />} />
+          <Route path="enroll" element={<Enroll />} />
+          <Route path="transcript" element={<Transcript />} />
+          <Route path="my-courses" element={<MyCourses />} />
+        </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/" />} />
+
+      {/* Fallback */}
+      <Route path="*" element={<Navigate to="/sign-in" />} />
     </Routes>
   );
 }
